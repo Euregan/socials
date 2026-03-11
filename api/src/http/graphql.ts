@@ -310,16 +310,7 @@ const handler = server({
 const graphqlRouter = express.Router();
 
 graphqlRouter.post("/", async (request, response) => {
-  // const cookies = request.headers.cookie
-  //   ?.split(";")
-  //   .map((cookie) => cookie.split("="));
-
-  // const jwt = cookies?.find(([key]) => key === "jwt");
-
-  // if (!jwt) {
-  //   response.status(401).json({});
-  //   return;
-  // }
+  response.setHeader("Content-Type", "application/json");
 
   try {
     await handler(request, response);

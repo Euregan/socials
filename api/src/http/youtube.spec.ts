@@ -5,6 +5,7 @@ import { db } from "../database";
 import { SourceType } from "../generated/prisma";
 import request from "supertest";
 import express from "express";
+import argon2 from "argon2";
 
 const trailerBody = (
   channelId: string,
@@ -124,6 +125,93 @@ describe("Youtube PubSub", () => {
           title: "Virgin River: Season 3 | Official Trailer | Netflix",
         },
       ]);
+    });
+
+    it("Filters out shorts", async () => {
+      const { netflixYoutubeId, api } = await setup();
+      const shortId = randomUUID();
+
+      const shortsBody = `<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"
+         xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>yt:video:${shortId}</id>
+    <yt:videoId>${shortId}</yt:videoId>
+    <yt:channelId>${netflixYoutubeId}</yt:channelId>
+    <title>Quick Short</title>
+    <link rel="alternate" href="http://www.youtube.com/shorts/${shortId}"/>
+    <published>2021-06-11T16:00:01+00:00</published>
+    <updated>2021-06-11T16:00:01+00:00</updated>
+  </entry>
+</feed>`;
+
+      const response = await api
+        .post("/pubsubhubbub")
+        .set("Content-Type", "application/xml")
+        .send(shortsBody);
+      expect(response.statusCode).toBe(200);
+
+      const items = await db.item.findMany({
+        where: { remoteId: shortId },
+      });
+      expect(items).toHaveLength(0);
+    });
+
+    it("Creates UserItems for subscribed users", async () => {
+      const { netflixYoutubeId, api } = await setup();
+      const videoId = randomUUID();
+
+      const source = await db.source.findUniqueOrThrow({
+        where: { remoteId: netflixYoutubeId },
+      });
+
+      const user = await db.user.create({
+        data: {
+          email: `${randomUUID()}@test.com`,
+          password: await argon2.hash("pass"),
+        },
+      });
+
+      await db.subscription.create({
+        data: {
+          userId: user.id,
+          sourceId: source.id,
+          subscribedAt: new Date("2020-01-01"),
+        },
+      });
+
+      const response = await api
+        .post("/pubsubhubbub")
+        .set("Content-Type", "application/xml")
+        .send(trailerBody(netflixYoutubeId, videoId));
+      expect(response.statusCode).toBe(200);
+
+      // Give the async UserItem creation a moment to complete
+      await new Promise((r) => setTimeout(r, 500));
+
+      const item = await db.item.findFirstOrThrow({
+        where: { remoteId: videoId },
+      });
+
+      const userItem = await db.userItem.findUnique({
+        where: { userId_itemId: { userId: user.id, itemId: item.id } },
+      });
+      expect(userItem).not.toBeNull();
+    });
+  });
+
+  describe("PubSubHubbub GET validation", () => {
+    it("Returns hub.challenge on valid GET request", async () => {
+      const { api } = await setup();
+      const challenge = randomUUID();
+
+      const response = await api.get("/pubsubhubbub").query({
+        "hub.challenge": challenge,
+        "hub.topic": "https://www.youtube.com/xml/feeds/videos.xml?channel_id=test",
+        "hub.lease_seconds": "432000",
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.text).toBe(challenge);
     });
   });
 });

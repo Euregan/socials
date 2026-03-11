@@ -2,7 +2,8 @@
   "name": "api",
   "scripts": {
     "build": "prisma migrate deploy && prisma generate && enodia",
-    "start": "node ./dist/src"
+    "start": "node ./dist/src",
+    "test": "vitest run"
   },
   "packageManager": "pnpm@10.11.1",
   "devDependencies": {

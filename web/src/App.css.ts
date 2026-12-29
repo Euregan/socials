@@ -32,6 +32,9 @@ globalStyle("h1, h2, h3, h4, h5, h6", {
 
 globalStyle("body", { margin: 0 });
 
+// Browsers give form controls their own font instead of inheriting it
+globalStyle("button, input", { fontFamily: "inherit" });
+
 globalStyle("h2", {
   fontWeight: 500,
 });

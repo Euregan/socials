@@ -5,18 +5,29 @@ import { Button } from "../components/form/Button";
 import { Youtube } from "lucide-react";
 import { useUser } from "../hooks/useUser";
 import { useSources } from "../hooks/useSources";
+import { useAction } from "../hooks/useAction";
+import { notify } from "../hooks/useNotification";
 import { FileField } from "../components/form/FileField";
+import { FormError } from "../components/feedback/FormError";
 import * as style from "./NewSource.css";
 
-export const NewSource = () => {
+type NewSourceProps = {
+  onAdded: () => void;
+};
+
+export const NewSource = ({ onAdded }: NewSourceProps) => {
   const { user } = useUser();
 
   const [addRssFeed] = useAddRssFeedMutation(["name"]);
   const [uploadOpml] = useUploadOpmlMutation(["id"]);
 
   const [newRssFeedUrl, setNewRssFeedUrl] = useState("");
+  const [importCount, setImportCount] = useState(0);
 
-  const { sources } = useSources();
+  const { sources, refresh } = useSources();
+  const { run, pending, error } = useAction<"add">();
+
+  const youtubeConnected = sources.some((source) => source.type === "Youtube");
 
   return user ? (
     <>
@@ -24,7 +35,13 @@ export const NewSource = () => {
         onSubmit={(event) => {
           event.stopPropagation();
           event.preventDefault();
-          addRssFeed({ url: newRssFeedUrl });
+          run("add", async () => {
+            const { name } = await addRssFeed({ url: newRssFeedUrl });
+            setNewRssFeedUrl("");
+            onAdded();
+            notify(`Added ${name}`, "success");
+            await refresh();
+          });
         }}
         className={style.section}
       >
@@ -34,10 +51,13 @@ export const NewSource = () => {
           label="RSS URL"
           value={newRssFeedUrl}
           onChange={setNewRssFeedUrl}
+          required
         />
 
+        <FormError>{error}</FormError>
+
         <div className={style.actions}>
-          <Button onClick={() => addRssFeed({ url: newRssFeedUrl })}>
+          <Button type="submit" loading={pending === "add"}>
             Add
           </Button>
         </div>
@@ -49,12 +69,15 @@ export const NewSource = () => {
         <div className={style.integrations}>
           <a
             href={
-              sources.some((source) => source.type === "Youtube")
+              youtubeConnected
                 ? undefined
                 : `${import.meta.env.VITE_API_URL}/google/connect`
             }
             className={style.button}
-            aria-disabled={sources.some((source) => source.type === "Youtube")}
+            aria-disabled={youtubeConnected}
+            aria-label={
+              youtubeConnected ? "Youtube is connected" : "Connect Youtube"
+            }
           >
             <Youtube />
           </a>
@@ -64,11 +87,24 @@ export const NewSource = () => {
       <section className={style.section}>
         <h2>Import feeds</h2>
         <FileField
-          label="OMPL file"
+          // Empties the field once its content has been imported
+          key={importCount}
+          label="OPML file"
           maxSize={1000}
-          onChange={async (file) =>
-            file ? uploadOpml({ content: await file.text() }) : null
-          }
+          onChange={async (file) => {
+            if (!file) return;
+
+            const imported = await uploadOpml({ content: await file.text() });
+            if (imported.length === 0) throw new Error("No feed was imported");
+
+            setImportCount((count) => count + 1);
+            onAdded();
+            notify(
+              `Imported ${imported.length} ${imported.length === 1 ? "feed" : "feeds"}`,
+              "success",
+            );
+            await refresh();
+          }}
         />
       </section>
     </>

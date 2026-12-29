@@ -26,7 +26,7 @@ export const input = style({
   border: theme.border.default,
   borderRadius: 8,
   boxShadow: "0px 1px 2px 0px #1018280D",
-  transition: ".2s all",
+  transition: "border-color 150ms ease, box-shadow 150ms ease",
   ":focus-within": {
     borderColor: "#6AE1F5",
     outline: "none",

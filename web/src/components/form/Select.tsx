@@ -1,7 +1,8 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { assignInlineVars } from "@vanilla-extract/dynamic";
 import { ChevronDown } from "lucide-react";
 import { useDialog } from "../../hooks/useDialog";
+import { isOnBackdrop } from "../container/isOnBackdrop";
 import { Checkbox } from "./Checkbox";
 import { TextField } from "./TextField";
 import * as style from "./Select.css";
@@ -19,6 +20,8 @@ type SelectProps<Value> =
       };
       onChange: (value: Array<Value>) => void;
       searchable?: boolean;
+      /** The most options to show at once, the others are found by searching */
+      limit?: number;
     }
   | {
       label: string;
@@ -32,6 +35,8 @@ type SelectProps<Value> =
       };
       onChange: (value: Value) => void;
       searchable?: boolean;
+      /** The most options to show at once, the others are found by searching */
+      limit?: number;
     };
 
 export const Select = <Value,>({
@@ -42,35 +47,57 @@ export const Select = <Value,>({
   option,
   onChange,
   searchable = false,
+  limit = Infinity,
 }: SelectProps<Value>) => {
   const button = useRef<HTMLButtonElement>(null);
   const dropdown = useRef<HTMLDialogElement>(null);
 
+  const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
 
-  const { anchorName, dialogTop, dialogLeft } = useDialog({
-    anchor: button,
-    dialog: dropdown,
-    closeOnClick: values === undefined,
-  });
+  const { anchorName, dialogTop, dialogLeft, updatePosition } =
+    useDialog(button);
+
+  // The options have to be there first for the search field to get the focus
+  useEffect(() => {
+    if (open) dropdown.current?.showModal();
+  }, [open]);
+
+  const matchingOptions = open
+    ? options.filter((opt) =>
+        option
+          .label(opt)
+          .toLocaleLowerCase()
+          .includes(search.toLocaleLowerCase()),
+      )
+    : [];
+
+  const selection = values
+    ? values.length === 0
+      ? option.label(null)
+      : values.length === 1
+        ? option.label(values[0])
+        : `${values.length} selected`
+    : option.label(value);
 
   return (
     <>
       <label className={style.select}>
-        <span className={style.label}>{label}</span>
+        {label}
         <button
           type="button"
           className={style.button}
+          style={assignInlineVars({ [style.anchorName]: anchorName })}
           ref={button}
-          onClick={() => dropdown.current?.showModal()}
+          aria-label={`${label}: ${selection}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => {
+            updatePosition();
+            setOpen(true);
+          }}
         >
-          {values
-            ? values.length === 0
-              ? option.label(null)
-              : values.length === 1
-              ? option.label(values[0])
-              : `${values.length} selected`
-            : option.label(value)}
+          {selection}
           <ChevronDown />
         </button>
       </label>
@@ -83,11 +110,19 @@ export const Select = <Value,>({
           [style.dialogTop]: dialogTop,
           [style.dialogLeft]: dialogLeft,
         })}
+        aria-label={label}
+        onClose={() => {
+          setOpen(false);
+          setSearch("");
+        }}
+        onPointerDown={(event) => {
+          if (isOnBackdrop(event)) event.currentTarget.close();
+        }}
       >
-        {searchable && (
+        {open && searchable && (
           <div className={style.search}>
             <TextField
-              label=""
+              label="Search"
               type="search"
               onChange={setSearch}
               value={search}
@@ -96,38 +131,12 @@ export const Select = <Value,>({
         )}
 
         <ul className={style.options}>
-          {options
-            .filter(
-              (opt) =>
-                !searchable ||
-                option
-                  .label(opt)
-                  .toLocaleLowerCase()
-                  .includes(search.toLocaleLowerCase())
-            )
-            .map((opt) => (
-              <li
-                key={option.value(opt)}
-                role="option"
-                value={option.value(opt)}
-                className={style.option}
-                onClick={() => {
-                  if (values !== undefined) {
-                    onChange(
-                      values.some(
-                        (value) => option.value(value) === option.value(opt)
-                      )
-                        ? values.filter(
-                            (value) => option.value(value) !== option.value(opt)
-                          )
-                        : values.concat(opt)
-                    );
-                  } else {
-                    onChange(opt);
-                    dropdown.current?.close();
-                  }
-                }}
-              >
+          {matchingOptions.slice(0, limit).map((opt) => {
+            const isOption = (other: Value) =>
+              option.value(other) === option.value(opt);
+
+            return (
+              <li key={option.value(opt)} className={style.option}>
                 <Checkbox
                   label={
                     <>
@@ -137,14 +146,34 @@ export const Select = <Value,>({
                   }
                   checked={
                     values !== undefined
-                      ? values.some(
-                          (value) => option.value(value) === option.value(opt)
-                        )
-                      : !!value && option.value(value) === option.value(opt)
+                      ? values.some(isOption)
+                      : value !== null && isOption(value)
                   }
+                  onChange={(checked) => {
+                    if (values !== undefined) {
+                      onChange(
+                        checked
+                          ? values.concat(opt)
+                          : values.filter((other) => !isOption(other)),
+                      );
+                    } else {
+                      onChange(opt);
+                      dropdown.current?.close();
+                    }
+                  }}
                 />
               </li>
-            ))}
+            );
+          })}
+          {matchingOptions.length > limit && (
+            <li className={style.hint}>
+              {limit} of {matchingOptions.length} shown, search to find the
+              others
+            </li>
+          )}
+          {open && matchingOptions.length === 0 && (
+            <li className={style.hint}>Nothing found</li>
+          )}
         </ul>
       </dialog>
     </>

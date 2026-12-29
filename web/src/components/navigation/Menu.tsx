@@ -5,6 +5,7 @@ import { Modal } from "../container/Modal";
 import { useSources } from "../../hooks/useSources";
 import { NewSource } from "../../ui/NewSource";
 import { Link, useLocation } from "wouter";
+import { Tooltip } from "../feedback/Tooltip";
 import { SourceThumbnail } from "../data/SourceThumbnail";
 import type { SourceType } from "../../api";
 import * as style from "./Menu.css";
@@ -16,6 +17,26 @@ const sourceIcons = {
   RSS: <Rss />,
   Youtube: <Youtube />,
 } satisfies Record<SourceType, ReactNode>;
+
+type MenuLinkProps = {
+  label: string;
+  to: string;
+  current: boolean;
+  children: ReactNode;
+};
+
+const MenuLink = ({ label, to, current, children }: MenuLinkProps) => (
+  <Tooltip text={label}>
+    <Link
+      href={to}
+      className={style.link}
+      aria-label={label}
+      aria-current={current ? "page" : undefined}
+    >
+      {children}
+    </Link>
+  </Tooltip>
+);
 
 type SourceProps = {
   type: SourceType;
@@ -34,23 +55,28 @@ const Source = ({ type }: SourceProps) => {
         .filter((source) => source.type === type)
         .sort((a, b) => a.name.localeCompare(b.name)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sources]
+    [sources],
   );
   const filteredItems = useMemo(
     () => allItems.slice(0, isSourceRoute ? undefined : 3),
-    [allItems, isSourceRoute]
+    [allItems, isSourceRoute],
   );
 
   return (
-    <div className={style.sourceWrapper}>
-      <Link
-        className={style.sourceType}
-        href={isSourceRoute ? "/" : sourceRoute}
+    <div className={style.sourceWrapper[isSourceRoute ? "active" : "inactive"]}>
+      <MenuLink
+        label={type}
+        to={isSourceRoute ? "/" : sourceRoute}
+        current={isSourceRoute}
       >
         {sourceIcons[type]}
-      </Link>
+      </MenuLink>
 
-      <div className={style.scrollableSources}>
+      <div
+        className={
+          style.scrollableSources[isSourceRoute ? "active" : "inactive"]
+        }
+      >
         <ul className={style.sources[isSourceRoute ? "active" : "inactive"]}>
           {filteredItems.map((source) => (
             <li key={source.id} className={style.source}>
@@ -67,36 +93,46 @@ export const Menu = () => {
   const [newFeedModalOpen, setNewFeedModalOpen] = useState(false);
 
   const { groups } = useGroups();
+  const [route] = useLocation();
 
   return (
     <>
       <nav className={style.menu}>
-        <Link href="/" className={style.link}>
+        <MenuLink label="All articles" to="/" current={route === "/"}>
           <Volleyball />
-        </Link>
+        </MenuLink>
 
-        <Button onClick={() => setNewFeedModalOpen(true)}>
+        <Button label="Add a source" onClick={() => setNewFeedModalOpen(true)}>
           <Plus />
         </Button>
 
         {groups.map((group) => (
-          <Link className={style.sourceType} href={`/group/${group.id}`}>
+          <MenuLink
+            key={group.id}
+            label={group.name}
+            to={`/group/${group.id}`}
+            current={route === `/group/${group.id}`}
+          >
             <DynamicIcon name={group.icon as Icon} />
-          </Link>
+          </MenuLink>
         ))}
 
         <Source type="RSS" />
         <Source type="Youtube" />
 
         <div className={style.settings}>
-          <Link href="/settings" className={style.link}>
+          <MenuLink
+            label="Settings"
+            to="/settings"
+            current={route === "/settings"}
+          >
             <Settings />
-          </Link>
+          </MenuLink>
         </div>
       </nav>
 
       <Modal open={newFeedModalOpen} onClose={() => setNewFeedModalOpen(false)}>
-        <NewSource />
+        <NewSource onAdded={() => setNewFeedModalOpen(false)} />
       </Modal>
     </>
   );

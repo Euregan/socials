@@ -1,4 +1,5 @@
 import { Route, Switch } from "wouter";
+import { Notifications } from "./components/feedback/Notifications";
 import { Menu } from "./components/navigation/Menu";
 import { Feed } from "./pages/Feed";
 import { Signup } from "./pages/Signup";
@@ -70,6 +71,8 @@ const App = () => {
           </Switch>
         </main>
       )}
+
+      <Notifications />
     </div>
   );
 };

@@ -3,7 +3,7 @@ import type { SourceType } from "../api";
 import { SourceThumbnail } from "../components/data/SourceThumbnail";
 import { useSources } from "../hooks/useSources";
 import { TextField } from "../components/form/TextField";
-import { Button } from "../components/form/Button";
+import { HoldButton } from "../components/form/HoldButton";
 import { Trash2 } from "lucide-react";
 import * as style from "./Settings.css";
 import { useGroups } from "../hooks/useGroups";
@@ -26,7 +26,7 @@ export const Settings = () => {
 
   const filteredSources = useMemo(
     () =>
-      sources
+      [...sources]
         .sort((a, b) => a.name.localeCompare(b.name))
         .filter(
           (source) =>
@@ -55,9 +55,12 @@ export const Settings = () => {
                 {source.name}
               </a>
 
-              <Button onClick={() => removeSource(source.id)}>
+              <HoldButton
+                action={`remove ${source.name}`}
+                onHold={() => removeSource(source.id)}
+              >
                 <Trash2 />
-              </Button>
+              </HoldButton>
             </li>
           ))}
         </ul>
@@ -73,9 +76,12 @@ export const Settings = () => {
             <li key={group.id} className={style.source}>
               {group.name}
 
-              <Button onClick={() => removeGroup(group.id)}>
+              <HoldButton
+                action={`delete ${group.name}`}
+                onHold={() => removeGroup(group.id)}
+              >
                 <Trash2 />
-              </Button>
+              </HoldButton>
             </li>
           ))}
         </ul>

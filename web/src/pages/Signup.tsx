@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { TextField } from "../components/form/TextField";
 import { Button } from "../components/form/Button";
+import { FormError } from "../components/feedback/FormError";
 import { useLoginMutation, useSignupMutation } from "../api";
+import { useAction } from "../hooks/useAction";
 import { useUser } from "../hooks/useUser";
 import * as style from "./Signup.css";
 
@@ -12,38 +14,58 @@ export const Signup = () => {
   const [password, setPassword] = useState("");
 
   const [signup] = useSignupMutation(["id", "email", "admin"]);
-  const signupAndRedirect = async () => {
-    const user = await signup({ email, password });
-    auth(user);
-  };
-
   const [login] = useLoginMutation(["id", "email", "admin"]);
-  const loginAndRedirect = async () => {
-    const user = await login({ email, password });
-    auth(user);
-  };
+
+  const { run, pending, error } = useAction<"login" | "signup">();
 
   return (
     <form
       className={style.form}
-      onSubmit={async (event) => {
+      onSubmit={(event) => {
         event.stopPropagation();
         event.preventDefault();
 
-        await signupAndRedirect();
+        const submitter =
+          event.nativeEvent instanceof SubmitEvent &&
+          event.nativeEvent.submitter;
+
+        if (
+          submitter instanceof HTMLButtonElement &&
+          submitter.value === "signup"
+        ) {
+          run("signup", async () => auth(await signup({ email, password })));
+        } else {
+          run("login", async () => auth(await login({ email, password })));
+        }
       }}
     >
-      <TextField label="Email" type="email" value={email} onChange={setEmail} />
+      <TextField
+        label="Email"
+        type="email"
+        autoComplete="email"
+        value={email}
+        onChange={setEmail}
+        required
+      />
       <TextField
         label="Password"
         type="password"
+        autoComplete="current-password"
         value={password}
         onChange={setPassword}
+        required
       />
 
+      <FormError>{error}</FormError>
+
       <div className={style.actions}>
-        <Button onClick={signupAndRedirect}>Sign up</Button>
-        <Button onClick={loginAndRedirect}>Log in</Button>
+        {/* Enter uses the first submit button */}
+        <Button type="submit" value="login" loading={pending === "login"}>
+          Log in
+        </Button>
+        <Button type="submit" value="signup" loading={pending === "signup"}>
+          Sign up
+        </Button>
       </div>
     </form>
   );

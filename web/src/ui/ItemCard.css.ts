@@ -7,7 +7,6 @@ const itemBase = style([
   {
     textDecoration: "none",
     color: theme.color.foreground.default,
-    transition: "background .1s ease-out, color .2s ease-out",
     padding: theme.spacing.small,
     borderRadius: `calc(4px + ${theme.spacing.small})`,
     overflow: "hidden",
@@ -41,7 +40,11 @@ const imageBase = style({
   borderRadius: 8,
   overflow: "hidden",
   objectFit: "cover",
+  display: "block",
   width: "100%",
+  // Reserves the space, so that the list does not jump as images load
+  aspectRatio: "16/9",
+  background: theme.color.background.hover,
   transition: "filter .2s ease-out",
 });
 

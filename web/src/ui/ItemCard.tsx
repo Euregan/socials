@@ -32,6 +32,7 @@ export const ItemCard = ({
     <h2 className={style.title}>
       {item.source.hasThumbnail && (
         <img
+          alt=""
           loading="lazy"
           src={`${import.meta.env.VITE_API_URL}/thumbnail/source/${
             item.source.id
@@ -43,6 +44,7 @@ export const ItemCard = ({
     </h2>
     {item.hasThumbnail && (
       <img
+        alt=""
         loading="lazy"
         src={`${import.meta.env.VITE_API_URL}/thumbnail/item/${item.id}`}
         className={item.seenAt ? style.image.seen : style.image.default}

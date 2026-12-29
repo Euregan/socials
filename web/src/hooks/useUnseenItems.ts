@@ -9,9 +9,15 @@ const PAGE_SIZE = 30;
 type UnseenItemsFilters = {
   sourceType?: SourceType;
   groupId?: number;
+  /** Loads the items again when it changes */
+  revision: number;
 };
 
-export const useUnseenItems = ({ sourceType, groupId }: UnseenItemsFilters) => {
+export const useUnseenItems = ({
+  sourceType,
+  groupId,
+  revision,
+}: UnseenItemsFilters) => {
   const [items, setItems] = useState<Array<Item>>([]);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(true);
@@ -73,7 +79,7 @@ export const useUnseenItems = ({ sourceType, groupId }: UnseenItemsFilters) => {
 
   useEffect(() => {
     refresh();
-  }, [refresh]);
+  }, [refresh, revision]);
 
   const loadMore = useCallback(() => {
     if (loading.current || !hasMore) return;

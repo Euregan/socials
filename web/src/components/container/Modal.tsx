@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { isOnBackdrop } from "./isOnBackdrop";
 import * as style from "./Modal.css";
 
 type ModalProps = {
@@ -19,7 +20,14 @@ export const Modal = ({ open, onClose, children }: ModalProps) => {
   }, [open]);
 
   return (
-    <dialog ref={ref} className={style.modal} onClose={onClose}>
+    <dialog
+      ref={ref}
+      className={style.modal}
+      onClose={onClose}
+      onPointerDown={(event) => {
+        if (isOnBackdrop(event)) event.currentTarget.close();
+      }}
+    >
       {children}
     </dialog>
   );

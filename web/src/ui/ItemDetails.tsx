@@ -1,8 +1,11 @@
 import { useEffect, useRef } from "react";
-import { useMarkAsSeenMutation, useMarkAsUnseenMutation } from "../api";
+import api from "../api";
+import { notify } from "../hooks/useNotification";
 import * as style from "./ItemDetails.css";
 import { Button } from "../components/form/Button";
 import { Markdown } from "../components/data/Markdown";
+
+const { mutation } = api(`${import.meta.env.VITE_API_URL}/graphql`);
 
 export type Item = {
   id: number;
@@ -19,60 +22,50 @@ export type Item = {
   };
 };
 
+// Long enough to leave out the articles skipped by holding an arrow key
+const SEEN_DELAY = 100;
+
 type ItemDetailsProps = {
   item: Item;
   onPrevious: () => void;
   onNext: () => void;
-  onSeen: () => void;
-  onUnseen: () => void;
+  onSeenAtChange: (itemId: number, seenAt: Date | null) => void;
 };
 
 export const ItemDetails = ({
   item,
   onPrevious,
   onNext,
-  onSeen,
-  onUnseen,
+  onSeenAtChange,
 }: ItemDetailsProps) => {
-  const [markAsSeen] = useMarkAsSeenMutation(["seenAt"]);
-  const [markAsUnseen] = useMarkAsUnseenMutation(["id"]);
-  const markingAsSeen = useRef<null | Promise<unknown>>(null);
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+
+  const changeSeenAt = (seenAt: Date | null) => {
+    onSeenAtChange(item.id, seenAt);
+
+    // One at a time, so that the last change is also the last one saved
+    saving.current = saving.current.then(async () => {
+      try {
+        await (seenAt
+          ? mutation.markAsSeen(["id"], { itemId: item.id, seenAt })
+          : mutation.markAsUnseen(["id"], { itemId: item.id }));
+      } catch {
+        onSeenAtChange(item.id, seenAt ? null : new Date());
+        notify(
+          `Could not mark "${item.title}" as ${seenAt ? "seen" : "unseen"}.`,
+          "error",
+        );
+      }
+    });
+  };
 
   useEffect(() => {
-    onMarkAsSeen();
+    if (item.seenAt) return;
+
+    const timer = setTimeout(() => changeSeenAt(new Date()), SEEN_DELAY);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id]);
-
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      switch (event.key) {
-        case "ArrowLeft":
-          onPrevious();
-          break;
-        case "ArrowRight":
-          onNext();
-          break;
-      }
-    };
-
-    document.addEventListener("keyup", handler);
-    return () => document.removeEventListener("keyup", handler);
-  }, [onNext, onPrevious]);
-
-  const onMarkAsSeen = async () => {
-    markingAsSeen.current = markAsSeen({
-      itemId: item.id,
-      seenAt: new Date(),
-    });
-    await markingAsSeen.current;
-    onSeen();
-  };
-
-  const onMarkAsUnseen = async () => {
-    await markingAsSeen.current;
-    await markAsUnseen({ itemId: item.id });
-    onUnseen();
-  };
 
   return (
     <div className={style.details}>
@@ -81,6 +74,7 @@ export const ItemDetails = ({
           <div className={style.source}>
             {item.source.hasThumbnail && (
               <img
+                alt=""
                 loading="lazy"
                 src={`${import.meta.env.VITE_API_URL}/thumbnail/source/${item.source.id}`}
                 className={style.sourceThumbnail}
@@ -91,7 +85,9 @@ export const ItemDetails = ({
           </div>
           <div className={style.actions}>
             <Button onClick={onPrevious}>Previous</Button>
-            <Button onClick={item.seenAt ? onMarkAsUnseen : onMarkAsSeen}>
+            <Button
+              onClick={() => changeSeenAt(item.seenAt ? null : new Date())}
+            >
               Mark as {item.seenAt ? "unseen" : "seen"}
             </Button>
             <Button onClick={onNext}>Next</Button>
@@ -106,6 +102,7 @@ export const ItemDetails = ({
         <div className={style.content}>
           {item.hasThumbnail && (
             <img
+              alt=""
               loading="lazy"
               src={`${import.meta.env.VITE_API_URL}/thumbnail/item/${item.id}`}
               className={style.image}

@@ -1,4 +1,4 @@
-import { createVar, style, styleVariants } from "@vanilla-extract/css";
+import { style, styleVariants } from "@vanilla-extract/css";
 import { stack } from "../utilities.css";
 import { theme } from "../../theme.css";
 import { button } from "../form/Button.css";
@@ -15,20 +15,31 @@ export const menu = style([
   },
 ]);
 
-export const sourceWrapper = style({
-  overflow: "hidden",
-  minHeight: 36,
-  width: 36,
+const sourceWrapperBase = style({ minHeight: 36, width: 36 });
+export const sourceWrapper = styleVariants({
+  inactive: [sourceWrapperBase],
+  active: [sourceWrapperBase, { overflow: "hidden" }],
 });
 
-export const scrollableSources = style({
-  overflowY: "scroll",
-  height: "100%",
+export const scrollableSources = styleVariants({
+  inactive: {},
+  active: { overflowY: "auto", height: "100%" },
 });
 
-export const sourceType = style([button, {}]);
-
-export const sourcesHeight = createVar();
+export const link = style([
+  button,
+  {
+    width: 36,
+    padding: 0,
+    fontSize: 20,
+    selectors: {
+      "&[aria-current=page]": {
+        background: theme.color.background.accent,
+        borderColor: theme.color.foreground.active,
+      },
+    },
+  },
+]);
 
 const sourcesBase = style({
   padding: 0,
@@ -49,48 +60,55 @@ export const sources = styleVariants({
   ],
 });
 
-export const source = style([
-  {
-    position: "absolute",
-    zIndex: -1,
-    top: -20,
-    opacity: 0,
-    overflow: "hidden",
-    transition:
-      "top 0.2s ease-out, opacity 0.2s ease-out, filter 0.2s ease-out",
-    borderRadius: 4,
-    width: "fit-content",
-    left: 8,
+const peeking = `${sourceWrapper.inactive}:has(${link}:hover) &`;
 
-    selectors: {
-      [`${sourceType}:hover + ${sources.inactive} &`]: {
-        opacity: 1,
+export const source = style({
+  borderRadius: 4,
+  width: "fit-content",
+  overflow: "hidden",
+
+  selectors: {
+    [`${sources.inactive} &`]: {
+      position: "absolute",
+      zIndex: -1,
+      top: 0,
+      left: 8,
+      opacity: 0,
+      transform: "translateY(-20px)",
+      transition: `transform 200ms ${theme.easing.out}, opacity 200ms ${theme.easing.out}`,
+    },
+  },
+
+  "@media": {
+    "(hover: hover) and (pointer: fine)": {
+      selectors: {
+        [peeking]: { opacity: 1 },
+        [`${peeking}:nth-child(1)`]: {
+          transform: "translateY(-12px)",
+        },
+        [`${peeking}:nth-child(2)`]: {
+          transform: "translateY(-4px)",
+          filter: "contrast(66%) brightness(133%)",
+          zIndex: -2,
+        },
+        [`${peeking}:nth-child(3)`]: {
+          transform: "translateY(4px)",
+          filter: "contrast(33%) brightness(166%)",
+          zIndex: -3,
+        },
       },
-      [`${sourceType}:hover +  ${sources.inactive} &:nth-child(1)`]: {
-        top: -12,
-        zIndex: -1,
-      },
-      [`${sourceType}:hover +  ${sources.inactive} &:nth-child(2)`]: {
-        top: -4,
-        filter: "contrast(66%) brightness(133%)",
-        zIndex: -2,
-      },
-      [`${sourceType}:hover +  ${sources.inactive} &:nth-child(3)`]: {
-        top: 4,
-        filter: "contrast(33%) brightness(166%)",
-        zIndex: -3,
-      },
-      [`${sources.active} &`]: {
-        opacity: 1,
-        position: "initial",
+    },
+    "(prefers-reduced-motion: reduce)": {
+      selectors: {
+        [`${sources.inactive} &`]: {
+          transition: `opacity 200ms ${theme.easing.out}`,
+        },
       },
     },
   },
-]);
+});
 
 export const settings = style([
   stack({ gap: "medium", verticalAlignment: "bottom" }),
   { flexGrow: 1 },
 ]);
-
-export const link = button;

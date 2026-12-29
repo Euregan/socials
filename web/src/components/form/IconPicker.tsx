@@ -16,6 +16,7 @@ export const IconPicker = ({ icon, onChange }: IconPickerProps) => {
     <Select
       label="Icon"
       searchable
+      limit={60}
       value={icon}
       onChange={onChange}
       options={Object.keys(dynamicIconImports) as Array<Icon>}

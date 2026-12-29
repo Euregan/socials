@@ -198,11 +198,12 @@ export const FileField = ({
             {file && !loading && (
               <div className={styles.actions}>
                 {error && (
-                  <Button onClick={() => onFileInput(file)}>
+                  <Button label="Retry" onClick={() => onFileInput(file)}>
                     <Repeat2 />
                   </Button>
                 )}
                 <Button
+                  label="Remove file"
                   onClick={() => {
                     onFileInput(null);
                     // Clearing the field manually specifically for Chrome :(

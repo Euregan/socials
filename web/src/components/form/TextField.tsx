@@ -5,6 +5,8 @@ type TextFieldProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  required?: boolean;
+  autoComplete?: "email" | "current-password" | "off";
 };
 
 export const TextField = ({
@@ -12,6 +14,8 @@ export const TextField = ({
   value,
   onChange,
   type = "text",
+  required = false,
+  autoComplete,
 }: TextFieldProps) => (
   <label className={style.label}>
     {label}
@@ -19,6 +23,8 @@ export const TextField = ({
       type={type}
       className={style.input}
       value={value}
+      required={required}
+      autoComplete={autoComplete}
       onChange={(event) => onChange(event.target.value)}
     />
   </label>

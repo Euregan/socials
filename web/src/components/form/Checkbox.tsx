@@ -4,7 +4,7 @@ import * as style from "./Checkbox.css";
 type CheckboxProps = {
   label: ReactNode;
   checked: boolean;
-  onChange?: (checked: boolean) => void;
+  onChange: (checked: boolean) => void;
 };
 
 export const Checkbox = ({ label, checked, onChange }: CheckboxProps) => (
@@ -12,7 +12,7 @@ export const Checkbox = ({ label, checked, onChange }: CheckboxProps) => (
     <input
       type="checkbox"
       className={style.input}
-      onChange={() => onChange?.(!checked)}
+      onChange={() => onChange(!checked)}
       checked={checked}
     />
     {label}

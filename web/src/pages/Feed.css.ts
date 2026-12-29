@@ -5,9 +5,13 @@ import * as button from "../components/form/Button.css";
 
 export const empty = style({
   height: "100%",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
   textAlign: "center",
   maxWidth: 800,
-  margin: "auto",
+  margin: "0 auto",
+  color: theme.color.foreground.subtle,
   fontSize: 18,
 });
 
@@ -33,6 +37,9 @@ export const actions = style([
     vars: { [button.height]: "24px", [button.iconSize]: "16px" },
   },
 ]);
+
+// Fixed-width digits, so that the count does not shift as it goes up
+export const counter = style({ fontVariantNumeric: "tabular-nums" });
 
 export const items = style([
   stack(),

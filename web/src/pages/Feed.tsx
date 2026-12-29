@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useUnseenQuery, type SourceType } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { SourceType } from "../api";
 import { ItemCard } from "../ui/ItemCard";
-import { ItemDetails, type Item } from "../ui/ItemDetails";
+import { ItemDetails } from "../ui/ItemDetails";
 import { useSources } from "../hooks/useSources";
+import { useUnseenItems } from "../hooks/useUnseenItems";
 import * as style from "./Feed.css";
 import { Button } from "../components/form/Button";
+import { Spinner } from "../components/data/Spinner";
 import { RefreshCw } from "lucide-react";
 
 type FeedProps = {
@@ -13,60 +15,41 @@ type FeedProps = {
 };
 
 export const Feed = ({ source, groupId }: FeedProps) => {
-  const [, , items, refresh] = useUnseenQuery([
-    "id",
-    "title",
-    "description",
-    "hasThumbnail",
-    "url",
-    "publishedAt",
-    "seenAt",
-    {
-      source: [
-        "id",
-        "name",
-        "hasThumbnail",
-        "type",
-        { groups: ["id", "name", "excludeFromGlobalView"] },
-      ],
-    },
-  ]);
+  const { items, total, hasMore, failed, refresh, loadMore, setSeenAt } =
+    useUnseenItems({ sourceType: source, groupId });
 
   const { loading, sources } = useSources();
 
-  const [selectedItem, setSelectedItem] = useState<null | Item>(null);
+  const [selectedItemId, setSelectedItemId] = useState<null | number>(null);
+  const selectedItem = items.find((item) => item.id === selectedItemId);
 
   const itemCardsRefs = useRef<Array<HTMLLIElement>>([]);
+  const listRef = useRef<HTMLUListElement>(null);
+  const listEndRef = useRef<HTMLLIElement>(null);
 
-  const filteredItems = useMemo(
-    () =>
-      items?.filter(
-        (item) =>
-          (!source || item.source.type === source) &&
-          (groupId ||
-            !item.source.groups.some((group) => group.excludeFromGlobalView)) &&
-          (!groupId ||
-            item.source.groups.some((group) => group.id === groupId)),
-      ),
-    [items, source, groupId],
-  );
-  const [displayedItems, setDisplayedItems] = useState(filteredItems);
-
+  const hasSources = sources.length > 0;
   useEffect(() => {
-    setDisplayedItems(filteredItems);
-  }, [filteredItems]);
+    if (!listEndRef.current || failed) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) loadMore();
+      },
+      // Starts loading ahead of time, so that scrolling doesn't have to stop
+      { root: listRef.current, rootMargin: "0px 0px 1000px 0px" },
+    );
+    observer.observe(listEndRef.current);
+    return () => observer.disconnect();
+  }, [loadMore, failed, hasSources]);
 
   const previous = useCallback(() => {
-    if (!displayedItems || !selectedItem) return;
+    if (!selectedItem) return;
 
-    const currentIndex = displayedItems?.findIndex(
-      (item) => item.id === selectedItem.id,
-    );
-    const previousItem =
-      currentIndex >= 0 ? displayedItems[currentIndex - 1] : null;
+    const currentIndex = items.findIndex((item) => item.id === selectedItem.id);
+    const previousItem = currentIndex >= 0 ? items[currentIndex - 1] : null;
 
     if (previousItem) {
-      setSelectedItem(previousItem);
+      setSelectedItemId(previousItem.id);
 
       const previousPreviousItem = itemCardsRefs.current[currentIndex - 2];
       if (previousPreviousItem) {
@@ -76,31 +59,26 @@ export const Feed = ({ source, groupId }: FeedProps) => {
         });
       }
     }
-  }, [displayedItems, selectedItem]);
+  }, [items, selectedItem]);
 
   const next = useCallback(() => {
-    if (!displayedItems) return;
-
     if (!selectedItem) {
-      setSelectedItem(displayedItems[0]);
+      if (items.length > 0) setSelectedItemId(items[0].id);
       return;
     }
 
-    const currentIndex = displayedItems?.findIndex(
-      (item) => item.id === selectedItem.id,
-    );
-    const nextItem =
-      currentIndex >= 0 ? displayedItems[currentIndex + 1] : null;
+    const currentIndex = items.findIndex((item) => item.id === selectedItem.id);
+    const nextItem = currentIndex >= 0 ? items[currentIndex + 1] : null;
 
     if (nextItem) {
-      setSelectedItem(nextItem);
+      setSelectedItemId(nextItem.id);
 
       const nextNextItem = itemCardsRefs.current[currentIndex + 2];
       if (nextNextItem) {
         nextNextItem.scrollIntoView({ block: "end", behavior: "smooth" });
       }
     }
-  }, [displayedItems, selectedItem]);
+  }, [items, selectedItem]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -128,24 +106,24 @@ export const Feed = ({ source, groupId }: FeedProps) => {
         <>Nothing here yet, but you can start by adding a source on the left!</>
       )}
 
-      {sources.length > 0 && (
+      {hasSources && (
         <>
           <div className={style.itemsWrapper}>
             <div className={style.actions}>
               <div>
-                {displayedItems?.filter((item) => item.seenAt !== null).length}/
-                {displayedItems?.length}
+                {items.filter((item) => item.seenAt !== null).length}/{total}
               </div>
               <Button
-                onClick={async () => {
-                  await refresh();
-                  setSelectedItem(null);
+                onClick={() => {
+                  setSelectedItemId(null);
+                  refresh();
                 }}
               >
                 <RefreshCw />
               </Button>
             </div>
             <ul
+              ref={listRef}
               className={style.items}
               onKeyDown={(event) => {
                 if (["ArrowUp", "ArrowDown"].includes(event.key)) {
@@ -153,7 +131,7 @@ export const Feed = ({ source, groupId }: FeedProps) => {
                 }
               }}
             >
-              {displayedItems?.map((item, index) => (
+              {items.map((item, index) => (
                 <li
                   key={item.id}
                   ref={(card) => {
@@ -161,16 +139,25 @@ export const Feed = ({ source, groupId }: FeedProps) => {
                   }}
                 >
                   <ItemCard
-                    highlighted={selectedItem?.id === item.id}
+                    highlighted={selectedItemId === item.id}
                     item={item}
                     onClick={(event) => {
                       event.stopPropagation();
                       event.preventDefault();
-                      setSelectedItem(item);
+                      setSelectedItemId(item.id);
                     }}
                   />
                 </li>
               ))}
+              {hasMore && (
+                <li ref={listEndRef} className={style.listEnd}>
+                  {failed ? (
+                    <Button onClick={loadMore}>Retry</Button>
+                  ) : (
+                    <Spinner />
+                  )}
+                </li>
+              )}
             </ul>
           </div>
 
@@ -180,26 +167,8 @@ export const Feed = ({ source, groupId }: FeedProps) => {
                 item={selectedItem}
                 onPrevious={previous}
                 onNext={next}
-                onSeen={() => {
-                  setDisplayedItems((items) =>
-                    items?.map((item) =>
-                      item.id === selectedItem.id
-                        ? { ...item, seenAt: new Date() }
-                        : item,
-                    ),
-                  );
-                  setSelectedItem({ ...selectedItem, seenAt: new Date() });
-                }}
-                onUnseen={() => {
-                  setDisplayedItems((items) =>
-                    items?.map((item) =>
-                      item.id === selectedItem.id
-                        ? { ...item, seenAt: null }
-                        : item,
-                    ),
-                  );
-                  setSelectedItem({ ...selectedItem, seenAt: null });
-                }}
+                onSeen={() => setSeenAt(selectedItem.id, new Date())}
+                onUnseen={() => setSeenAt(selectedItem.id, null)}
               />
             )}
           </div>

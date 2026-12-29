@@ -45,6 +45,8 @@ export const items = style([
   },
 ]);
 
+export const listEnd = stack({ horizontalAlignment: "center" });
+
 export const details = style({
   maxWidth: 800,
   margin: "0 auto",

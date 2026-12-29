@@ -48,8 +48,21 @@ type User {
   sources: [Source]!
 }
 
+type UnseenPage {
+  items: [Item]!
+  # Every unseen item matching the filters, not only the ones in this page
+  total: Int!
+  hasMore: Boolean!
+}
+
 type Query {
-  unseen: [Item]!
+  # `after` is the id of the last item of the previous page
+  unseen(
+    first: Int!
+    after: Int
+    sourceType: SourceType
+    groupId: Int
+  ): UnseenPage!
   sources: [Source]!
   groups: [Group]!
   # Admin zone

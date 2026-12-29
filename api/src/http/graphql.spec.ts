@@ -109,9 +109,7 @@ describe("GraphQL", () => {
 
       expect(response.status).toBe(200);
       expect(response.body.errors).toBeDefined();
-      expect(response.body.errors[0].message).toMatch(
-        /password doesn't match/,
-      );
+      expect(response.body.errors[0].message).toMatch(/password doesn't match/);
     });
 
     it("login with nonexistent user returns error", async () => {
@@ -175,12 +173,12 @@ describe("GraphQL", () => {
       const { cookie, item } = await createUserWithData();
 
       const response = await gql(
-        `{ unseen { id title } }`,
+        `{ unseen(first: 10) { items { id title } } }`,
         {},
         cookie,
       );
 
-      expect(response.body.data.unseen).toEqual(
+      expect(response.body.data.unseen.items).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ id: item.id, title: "Test Item" }),
         ]),
@@ -201,9 +199,13 @@ describe("GraphQL", () => {
         otherEmail,
       );
 
-      const response = await gql(`{ unseen { id } }`, {}, otherCookie);
+      const response = await gql(
+        `{ unseen(first: 10) { items { id } } }`,
+        {},
+        otherCookie,
+      );
 
-      const ids = response.body.data.unseen.map(
+      const ids = response.body.data.unseen.items.map(
         (i: { id: number }) => i.id,
       );
       expect(ids).not.toContain(item.id);
@@ -212,11 +214,7 @@ describe("GraphQL", () => {
     it("sources returns subscribed sources", async () => {
       const { cookie, source } = await createUserWithData();
 
-      const response = await gql(
-        `{ sources { id name } }`,
-        {},
-        cookie,
-      );
+      const response = await gql(`{ sources { id name } }`, {}, cookie);
 
       expect(response.body.data.sources).toEqual(
         expect.arrayContaining([
@@ -237,11 +235,7 @@ describe("GraphQL", () => {
         },
       });
 
-      const response = await gql(
-        `{ groups { id name icon } }`,
-        {},
-        cookie,
-      );
+      const response = await gql(`{ groups { id name icon } }`, {}, cookie);
 
       expect(response.body.data.groups).toEqual(
         expect.arrayContaining([
@@ -303,16 +297,9 @@ describe("GraphQL", () => {
         }`,
         { email, password: "pass" },
       );
-      const cookie = jwtCookie(
-        signupResp.body.data.signup.id,
-        email,
-      );
+      const cookie = jwtCookie(signupResp.body.data.signup.id, email);
 
-      const response = await gql(
-        `{ youtubeChannels { id } }`,
-        {},
-        cookie,
-      );
+      const response = await gql(`{ youtubeChannels { id } }`, {}, cookie);
 
       expect(response.body.errors).toBeDefined();
       expect(response.body.errors[0].message).toBe("Unauthorized");
@@ -380,8 +367,12 @@ describe("GraphQL", () => {
       });
       expect(userItem.seenAt).not.toBeNull();
 
-      const unseenResp = await gql(`{ unseen { id } }`, {}, cookie);
-      const unseenIds = unseenResp.body.data.unseen.map(
+      const unseenResp = await gql(
+        `{ unseen(first: 10) { items { id } } }`,
+        {},
+        cookie,
+      );
+      const unseenIds = unseenResp.body.data.unseen.items.map(
         (i: { id: number }) => i.id,
       );
       expect(unseenIds).not.toContain(item.id);
@@ -530,9 +521,156 @@ describe("GraphQL", () => {
     });
   });
 
+  describe("Unseen pagination", () => {
+    const setup = async () => {
+      const user = await db.user.create({
+        data: { email: `${randomUUID()}@test.com`, password: "doesntmatter" },
+      });
+      const cookie = jwtCookie(user.id, user.email);
+
+      const createSource = async (
+        type: SourceType,
+        publicationDates: Array<string>,
+      ) => {
+        const source = await db.source.create({
+          data: { remoteId: randomUUID(), name: "Source", type },
+        });
+        const subscription = await db.subscription.create({
+          data: { userId: user.id, sourceId: source.id },
+        });
+
+        const itemIds: Array<number> = [];
+        for (const publishedAt of publicationDates) {
+          const item = await db.item.create({
+            data: {
+              remoteId: randomUUID(),
+              title: "Item",
+              url: "https://example.com",
+              description: "",
+              publishedAt: new Date(publishedAt),
+              sourceId: source.id,
+              users: { create: { userId: user.id } },
+            },
+          });
+          itemIds.push(item.id);
+        }
+
+        return { subscription, itemIds };
+      };
+
+      return {
+        user,
+        createSource,
+        createGroup: (subscriptionId: number, excludeFromGlobalView: boolean) =>
+          db.group.create({
+            data: {
+              name: "Group",
+              icon: "star",
+              excludeFromGlobalView,
+              subscriptions: { connect: { id: subscriptionId } },
+            },
+          }),
+        getPage: async (variables: Record<string, unknown>) => {
+          const { body } = await gql(
+            `query ($first: Int!, $after: Int, $sourceType: SourceType, $groupId: Int) {
+              unseen(first: $first, after: $after, sourceType: $sourceType, groupId: $groupId) {
+                items { id }
+                total
+                hasMore
+              }
+            }`,
+            variables,
+            cookie,
+          );
+
+          return {
+            errors: body.errors,
+            ids: body.data?.unseen.items.map(({ id }: { id: number }) => id),
+            total: body.data?.unseen.total,
+            hasMore: body.data?.unseen.hasMore,
+          };
+        },
+      };
+    };
+
+    it("goes through every item once, newest first, even when dates are equal", async () => {
+      const { createSource, getPage } = await setup();
+      const {
+        itemIds: [oldest, tiedFirst, tiedSecond, newest],
+      } = await createSource(SourceType.RSS, [
+        "2026-01-01",
+        "2026-01-02",
+        "2026-01-02",
+        "2026-01-03",
+      ]);
+
+      expect(await getPage({ first: 2 })).toMatchObject({
+        ids: [newest, tiedSecond],
+        total: 4,
+        hasMore: true,
+      });
+      expect(await getPage({ first: 2, after: tiedSecond })).toMatchObject({
+        ids: [tiedFirst, oldest],
+        total: 4,
+        hasMore: false,
+      });
+    });
+
+    it("doesn't skip items when the previous page was marked as seen", async () => {
+      const { createSource, getPage, user } = await setup();
+      const {
+        itemIds: [third, second, first],
+      } = await createSource(SourceType.RSS, [
+        "2026-01-01",
+        "2026-01-02",
+        "2026-01-03",
+      ]);
+      await db.userItem.update({
+        where: { userId_itemId: { userId: user.id, itemId: first } },
+        data: { seenAt: new Date() },
+      });
+
+      expect(await getPage({ first: 2, after: first })).toMatchObject({
+        ids: [second, third],
+        hasMore: false,
+      });
+    });
+
+    it("filters by source type and group", async () => {
+      const { createSource, createGroup, getPage } = await setup();
+      const rss = await createSource(SourceType.RSS, ["2026-01-01"]);
+      const youtube = await createSource(SourceType.Youtube, ["2026-01-02"]);
+      const excluded = await createSource(SourceType.RSS, ["2026-01-03"]);
+      const group = await createGroup(rss.subscription.id, false);
+      const excludedGroup = await createGroup(excluded.subscription.id, true);
+
+      expect(await getPage({ first: 10 })).toMatchObject({
+        ids: [...youtube.itemIds, ...rss.itemIds],
+        total: 2,
+      });
+      expect(
+        await getPage({ first: 10, sourceType: SourceType.RSS }),
+      ).toMatchObject({ ids: rss.itemIds, total: 1 });
+      expect(await getPage({ first: 10, groupId: group.id })).toMatchObject({
+        ids: rss.itemIds,
+        total: 1,
+      });
+      expect(
+        await getPage({ first: 10, groupId: excludedGroup.id }),
+      ).toMatchObject({ ids: excluded.itemIds, total: 1 });
+    });
+
+    it("refuses page sizes that are out of bounds", async () => {
+      const { getPage } = await setup();
+
+      expect((await getPage({ first: 0 })).errors).toBeDefined();
+      expect((await getPage({ first: 101 })).errors).toBeDefined();
+    });
+  });
+
   describe("Authorization", () => {
     it("unseen returns error without JWT", async () => {
-      const response = await gql(`{ unseen { id } }`);
+      const response = await gql(`{ unseen(first: 10) { items { id } } }`);
       expect(response.body.errors).toBeDefined();
       expect(response.body.errors[0].message).toBe("No JWT");
     });

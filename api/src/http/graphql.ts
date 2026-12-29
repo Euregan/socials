@@ -3,7 +3,7 @@ import { DetailedResponse, server } from "../graphql";
 import jsonwebtoken from "jsonwebtoken";
 import { getUserId } from "../authentication";
 import { db } from "../database";
-import { SourceType } from "../generated/prisma";
+import { SourceType, type Prisma } from "../generated/prisma";
 import argon2 from "argon2";
 import { XMLParser } from "fast-xml-parser";
 import z from "zod";
@@ -78,15 +78,57 @@ const handler = server({
         where: { subscriptions: { some: { userId: user.id } } },
       }),
   },
+  UnseenPage: {},
 })({
   Query: {
-    unseen: ({ userId }) => {
+    // @ts-expect-error TODO: Improve enodia to leave out the fields that have their own resolver from nested types
+    unseen: async ({ first, after, sourceType, groupId }, { userId }) => {
       if (!userId) throw new Error("No JWT");
 
-      return db.item.findMany({
-        where: { users: { some: { seenAt: null, userId } } },
-        orderBy: { publishedAt: "desc" },
+      const pageSize = z.number().int().min(1).max(100).parse(first);
+
+      const where = {
+        users: { some: { seenAt: null, userId } },
+        source: {
+          type: sourceType ?? undefined,
+          subscriptions: groupId
+            ? { some: { userId, groups: { some: { id: groupId } } } }
+            : {
+                none: {
+                  userId,
+                  groups: { some: { excludeFromGlobalView: true } },
+                },
+              },
+        },
+      } satisfies Prisma.ItemWhereInput;
+
+      // Prisma's own cursor skips an item when the cursor doesn't match the
+      // filters anymore, which happens as soon as that item is marked as seen
+      const cursor = after
+        ? await db.item.findFirstOrThrow({
+            where: { id: after, users: { some: { userId } } },
+          })
+        : null;
+
+      const items = await db.item.findMany({
+        where: {
+          ...where,
+          OR: cursor
+            ? [
+                { publishedAt: { lt: cursor.publishedAt } },
+                { publishedAt: cursor.publishedAt, id: { lt: cursor.id } },
+              ]
+            : undefined,
+        },
+        orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+        take: pageSize + 1,
       });
+
+      return {
+        items: items.slice(0, pageSize),
+        total: await db.item.count({ where }),
+        hasMore: items.length > pageSize,
+      };
     },
     sources: ({ userId }) => {
       if (!userId) throw new Error("No JWT");

@@ -36,7 +36,7 @@ services:
     volumes:
       - .:/home/node/socials
     ports:
-      - 5173:5173
+      - 127.0.0.1:5173:5173
     environment:
       VITE_API_URL: http://localhost:3000
       VITE_WEB_URL: http://localhost:5173

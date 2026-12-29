@@ -1,6 +1,7 @@
 import express from "express";
 import { DetailedResponse, server } from "../graphql";
 import jsonwebtoken from "jsonwebtoken";
+import { getUserId } from "../authentication";
 import { db } from "../database";
 import { SourceType } from "../generated/prisma";
 import argon2 from "argon2";
@@ -9,26 +10,7 @@ import z from "zod";
 import { importFeed } from "../sync/syncRssFeeds";
 
 const handler = server({
-  instantiateContext: (request) => {
-    const cookies = request.headers.cookie
-      ?.split(";")
-      .map((cookie) => cookie.split("="));
-
-    const jwt = cookies?.find(([key]) => key === "jwt");
-
-    // if (!jwt) {
-    //   // TODO: Handle this better
-    //   throw new Error("No JWT");
-    // }
-
-    const jwtPayload = jwt
-      ? jsonwebtoken.verify(jwt[1], process.env.JWT_SECRET!)
-      : null;
-
-    return {
-      userId: jwtPayload ? ((jwtPayload as any).id as number) : null,
-    };
-  },
+  instantiateContext: (request) => ({ userId: getUserId(request) }),
 })({
   Item: {
     source: (item) =>
@@ -144,7 +126,7 @@ const handler = server({
               id: user.id,
               email: user.email,
             },
-            process.env.JWT_SECRET!
+            process.env.JWT_SECRET!,
           ),
         },
       });
@@ -170,7 +152,7 @@ const handler = server({
               id: user.id,
               email: user.email,
             },
-            process.env.JWT_SECRET!
+            process.env.JWT_SECRET!,
           ),
         },
       });
@@ -218,7 +200,7 @@ const handler = server({
                       z.object({ "@_xmlUrl": z.string() }),
                     ])
                     .optional(),
-                })
+                }),
               ),
             }),
           }),
@@ -236,7 +218,7 @@ const handler = server({
             ? Array.isArray(outline)
               ? outline.map((outline) => outline["@_xmlUrl"])
               : [outline["@_xmlUrl"]]
-            : []
+            : [],
       );
 
       const sources = [];
@@ -260,7 +242,7 @@ const handler = server({
     },
     createGroup: (
       { sourceIds, excludeFromGlobalView, name, icon },
-      { userId }
+      { userId },
     ) => {
       if (!userId) throw new Error("No JWT");
 
@@ -279,7 +261,7 @@ const handler = server({
     },
     updateGroup: (
       { groupId, sourceIds, excludeFromGlobalView, name, icon },
-      { userId }
+      { userId },
     ) => {
       if (!userId) throw new Error("No JWT");
 

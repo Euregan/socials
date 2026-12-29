@@ -2,7 +2,7 @@ import { z } from "zod";
 import { call } from "./call";
 import { title } from "process";
 
-const refreshAccessToken = async (refreshToken: string) => {
+export const refreshAccessToken = async (refreshToken: string) => {
   const { access_token } = await call(
     "https://oauth2.googleapis.com/token",
     z.object({
@@ -20,7 +20,7 @@ const refreshAccessToken = async (refreshToken: string) => {
         `refresh_token=${refreshToken}`,
         "grant_type=refresh_token",
       ].join("&"),
-    }
+    },
   );
 
   return access_token;
@@ -41,9 +41,7 @@ const subscriptionSchema = z.object({
   }),
 });
 
-export const getSubscribedChannels = async (refreshToken: string) => {
-  const accessToken = await refreshAccessToken(refreshToken);
-
+export const getSubscribedChannels = async (accessToken: string) => {
   const channels: Array<z.infer<typeof subscriptionSchema>> = [];
   let pageToken: null | string | undefined = null;
   do {
@@ -58,7 +56,7 @@ export const getSubscribedChannels = async (refreshToken: string) => {
           part: "snippet,id",
           maxResults: "50",
           pageToken: pageToken ?? "",
-        }
+        },
       ).toString()}`,
       z.object({
         pageInfo: z.object({
@@ -72,7 +70,7 @@ export const getSubscribedChannels = async (refreshToken: string) => {
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },
-      }
+      },
     );
 
     channels.push(...items);
@@ -111,9 +109,9 @@ export const getChannelVideos = async (channelId: string) => {
               high: z.object({ url: z.string() }),
             }),
           }),
-        })
+        }),
       ),
-    })
+    }),
   );
 
   return items;

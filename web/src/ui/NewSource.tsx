@@ -51,22 +51,7 @@ export const NewSource = () => {
             href={
               sources.some((source) => source.type === "Youtube")
                 ? undefined
-                : `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams(
-                    {
-                      scope: [
-                        "openid",
-                        "profile",
-                        "email",
-                        "https://www.googleapis.com/auth/youtube.readonly",
-                      ].join(" "),
-                      access_type: "offline",
-                      include_granted_scopes: "true",
-                      response_type: "code",
-                      redirect_uri: `${import.meta.env.VITE_API_URL}/google/auth`,
-                      client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
-                      state: user.id.toString(),
-                    },
-                  )}`
+                : `${import.meta.env.VITE_API_URL}/google/connect`
             }
             className={style.button}
             aria-disabled={sources.some((source) => source.type === "Youtube")}

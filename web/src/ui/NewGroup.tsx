@@ -37,7 +37,6 @@ export const NewGroup = ({ onCreate }: NewGroupProps) => {
             name,
             icon: icon!,
             excludeFromGlobalView,
-            // @ts-expect-error TODO: Fix enodia to infer the proper type here (an array)
             sourceIds: sources.map((source) => source.id),
           });
 

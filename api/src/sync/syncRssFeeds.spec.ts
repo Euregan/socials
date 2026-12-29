@@ -3,6 +3,7 @@ import { db } from "../database";
 import { SourceType } from "../generated/prisma";
 import { randomUUID } from "node:crypto";
 import argon2 from "argon2";
+import { importFeed, syncRssFeeds } from "./syncRssFeeds";
 
 const mocks = vi.hoisted(() => ({
   fetchFeed: vi.fn(),
@@ -11,8 +12,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock(import("../externalApi/rss"), () => ({
   fetchFeed: mocks.fetchFeed,
 }));
-
-const { importFeed, syncRssFeeds } = await import("./syncRssFeeds");
 
 const makeFeed = (
   overrides: {

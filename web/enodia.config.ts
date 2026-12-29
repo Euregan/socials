@@ -1,4 +1,6 @@
-export default {
+import { defineConfig, scalar } from "enodia";
+
+export default defineConfig({
   schema: "../schema.graphql",
   client: {
     path: "./src/api.ts",
@@ -8,6 +10,9 @@ export default {
     },
   },
   scalars: {
-    Date: { name: "Date" },
+    Date: scalar<Date, string>({
+      encode: (value) => value.toISOString(),
+      decode: (value) => new Date(value),
+    }),
   },
-};
+});

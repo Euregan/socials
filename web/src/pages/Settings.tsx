@@ -20,7 +20,7 @@ const sourceUrl = (source: { remoteId: string; type: SourceType }): string => {
 
 export const Settings = () => {
   const { sources, remove: removeSource } = useSources();
-  const { groups, remove: removeGroup } = useGroups();
+  const { groups, remove: removeGroup, refresh: refreshGroups } = useGroups();
 
   const [filter, setFilter] = useState("");
 
@@ -66,14 +66,14 @@ export const Settings = () => {
       <section className={style.section}>
         <h2>Groups</h2>
 
-        <NewGroup />
+        <NewGroup onCreate={refreshGroups} />
 
         <ul className={style.sources}>
           {groups.map((group) => (
             <li key={group.id} className={style.source}>
               {group.name}
 
-              <Button onClick={() => removeSource(group.id)}>
+              <Button onClick={() => removeGroup(group.id)}>
                 <Trash2 />
               </Button>
             </li>

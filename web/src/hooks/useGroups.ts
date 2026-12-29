@@ -30,15 +30,20 @@ export const useGroups = () => {
 
   const [deleteGroup] = useDeleteGroupMutation(["id"]);
 
+  const refresh = useCallback(
+    async () =>
+      setGroups(
+        await query.groups(["id", "name", "icon", "excludeFromGlobalView"]),
+      ),
+    [setGroups],
+  );
+
   useEffect(() => {
     if (status === "blank") {
       status = "initializing";
-      query
-        .groups(["id", "name", "icon", "excludeFromGlobalView"])
-        .then((groups) => {
-          status = "initialized";
-          setGroups(groups);
-        });
+      refresh().then(() => {
+        status = "initialized";
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -56,6 +61,7 @@ export const useGroups = () => {
   return {
     groups,
     remove,
+    refresh,
     loading,
   };
 };

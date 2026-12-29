@@ -51,6 +51,7 @@ model Source {
 
   items         Item[]
   subscriptions Subscription[]
+  removedBy     RemovedChannel[]
 }
 
 model Subscription {
@@ -64,6 +65,19 @@ model Subscription {
   subscribedAt DateTime @default(now())
 
   groups Group[]
+
+  @@unique([userId, sourceId])
+}
+
+// The channels removed here but still followed on Youtube, which the sync would
+// otherwise add again
+model RemovedChannel {
+  id Int @id @default(autoincrement())
+
+  userId   Int
+  sourceId Int
+  user     User   @relation(fields: [userId], references: [id])
+  source   Source @relation(fields: [sourceId], references: [id])
 
   @@unique([userId, sourceId])
 }
@@ -88,6 +102,7 @@ model User {
   googleAccessToken  String?
   googleRefreshToken String?
 
-  subscriptions Subscription[]
-  items         UserItem[]
+  subscriptions   Subscription[]
+  removedChannels RemovedChannel[]
+  items           UserItem[]
 }

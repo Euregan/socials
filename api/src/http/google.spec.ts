@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import googleRouter from "./google";
 import { db } from "../database";
+import { SourceType } from "../generated/prisma";
 import request from "supertest";
 import express from "express";
 import jsonwebtoken from "jsonwebtoken";
@@ -158,6 +159,35 @@ describe("Google", () => {
     ).toMatchObject({
       googleRefreshToken: "stored-refresh-token",
       subscriptions: [{ userId: user.id }],
+    });
+  });
+
+  it("brings back the removed channels", async () => {
+    const { api, connect, cookie, user, channelId } = await setup({
+      refreshToken: "refresh-token",
+    });
+    await db.source.create({
+      data: {
+        remoteId: channelId,
+        name: "Channel",
+        type: SourceType.Youtube,
+        removedBy: { create: { userId: user.id } },
+      },
+    });
+
+    await api
+      .get("/auth")
+      .query({ code: "code", state: (await connect(cookie)).get("state") })
+      .set("Cookie", cookie);
+
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: user.id },
+        include: { subscriptions: true, removedChannels: true },
+      }),
+    ).toMatchObject({
+      subscriptions: [{ userId: user.id }],
+      removedChannels: [],
     });
   });
 

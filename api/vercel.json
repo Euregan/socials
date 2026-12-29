@@ -5,6 +5,10 @@
       "schedule": "30 9 * * *"
     },
     {
+      "path": "/youtube/subscriptions/refresh",
+      "schedule": "0 * * * *"
+    },
+    {
       "path": "/rss/refresh",
       "schedule": "*/5 * * * *"
     }

@@ -94,6 +94,8 @@ const handler = server({
           subscriptions: groupId
             ? { some: { userId, groups: { some: { id: groupId } } } }
             : {
+                // Items outlive the subscription they came from
+                some: { userId },
                 none: {
                   userId,
                   groups: { some: { excludeFromGlobalView: true } },
@@ -276,11 +278,25 @@ const handler = server({
     deleteSource: async ({ sourceId }, { userId }) => {
       if (!userId) throw new Error("No JWT");
 
-      await db.subscription.delete({
-        where: { userId_sourceId: { userId, sourceId } },
+      const source = await db.source.findUniqueOrThrow({
+        where: { id: sourceId },
       });
 
-      return db.source.findUniqueOrThrow({ where: { id: sourceId } });
+      await db.$transaction(async (transaction) => {
+        await transaction.subscription.delete({
+          where: { userId_sourceId: { userId, sourceId } },
+        });
+
+        if (source.type === SourceType.Youtube) {
+          await transaction.removedChannel.upsert({
+            where: { userId_sourceId: { userId, sourceId } },
+            create: { userId, sourceId },
+            update: {},
+          });
+        }
+      });
+
+      return source;
     },
     createGroup: (
       { sourceIds, excludeFromGlobalView, name, icon },

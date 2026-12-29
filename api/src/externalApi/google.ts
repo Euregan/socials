@@ -55,6 +55,8 @@ export const getSubscribedChannels = async (accessToken: string) => {
           mine: "true",
           part: "snippet,id",
           maxResults: "50",
+          // A stable order, so that no channel gets lost between two pages
+          order: "alphabetical",
           pageToken: pageToken ?? "",
         },
       ).toString()}`,

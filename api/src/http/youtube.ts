@@ -2,7 +2,8 @@ import express from "express";
 import validate from "express-zod-safe";
 import { z } from "zod";
 import { db } from "../database";
-import querystring from "querystring";
+import { subscribeToVideos } from "../externalApi/pubsubhubbub";
+import { syncSubscribedChannelsFromYoutube } from "../sync/syncSubscribedChannelsFromYoutube";
 import { SourceType } from "../generated/prisma";
 import xmlparser from "express-xml-bodyparser";
 
@@ -115,20 +116,18 @@ youtubeRouter.get("/refresh", async (request, response) => {
 
   // TODO: Batch this to stay under 5 minutes (currently 4m20 for one user)
   for (const source of sources) {
-    await fetch(`https://pubsubhubbub.appspot.com/subscribe`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: querystring.stringify({
-        "hub.mode": "subscribe",
-        "hub.topic": `https://www.youtube.com/xml/feeds/videos.xml?channel_id=${source.remoteId}`,
-        "hub.callback": `${process.env.API_URL}/youtube/pubsubhubbub`,
-      }),
-    });
+    await subscribeToVideos(source.remoteId);
   }
 
   return response.status(200).json({});
+});
+
+youtubeRouter.get("/subscriptions/refresh", async (request, response) => {
+  const { added, removed } = await syncSubscribedChannelsFromYoutube();
+
+  console.log(`Added ${added} and removed ${removed} Youtube subscriptions`);
+
+  response.status(200).send();
 });
 
 export default youtubeRouter;

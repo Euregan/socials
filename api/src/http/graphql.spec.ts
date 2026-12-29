@@ -185,6 +185,19 @@ describe("GraphQL", () => {
       );
     });
 
+    it("unseen leaves out the sources the user unsubscribed from", async () => {
+      const { cookie, subscription } = await createUserWithData();
+      await db.subscription.delete({ where: { id: subscription.id } });
+
+      const response = await gql(
+        `{ unseen(first: 10) { total items { id } } }`,
+        {},
+        cookie,
+      );
+
+      expect(response.body.data.unseen).toEqual({ total: 0, items: [] });
+    });
+
     it("unseen does not return other users' items", async () => {
       const { item } = await createUserWithData();
       const otherEmail = `${randomUUID()}@test.com`;
@@ -400,6 +413,33 @@ describe("GraphQL", () => {
         where: { userId_itemId: { userId, itemId: item.id } },
       });
       expect(userItem.seenAt).toBeNull();
+    });
+
+    it("deleteSource remembers the removed Youtube channels only", async () => {
+      const { cookie, userId, source: rssFeed } = await setup();
+      const channel = await db.source.create({
+        data: {
+          remoteId: randomUUID(),
+          name: "Channel",
+          type: SourceType.Youtube,
+          subscriptions: { create: { userId } },
+        },
+      });
+
+      for (const sourceId of [rssFeed.id, channel.id]) {
+        await gql(
+          `mutation ($sourceId: Int!) {
+            deleteSource(sourceId: $sourceId) { id }
+          }`,
+          { sourceId },
+          cookie,
+        );
+      }
+
+      expect(await db.subscription.count({ where: { userId } })).toBe(0);
+      expect(
+        await db.removedChannel.findMany({ where: { userId } }),
+      ).toMatchObject([{ sourceId: channel.id }]);
     });
 
     it("deleteSource removes subscription but source still exists", async () => {

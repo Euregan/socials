@@ -4,9 +4,9 @@ import { z } from "zod";
 import { getUserId } from "../authentication";
 import { db } from "../database";
 import { getSubscribedChannels } from "../externalApi/google";
+import { subscribeToVideos } from "../externalApi/pubsubhubbub";
 import jsonwebtoken from "jsonwebtoken";
 import { SourceType } from "../generated/prisma";
-import querystring from "querystring";
 
 const googleRouter = express.Router();
 
@@ -131,6 +131,9 @@ googleRouter.get(
           },
         });
 
+        // Connecting again is how to get every channel back
+        await db.removedChannel.deleteMany({ where: { userId: user.id } });
+
         const channels = await getSubscribedChannels(
           parsedResponse.data.access_token,
         );
@@ -169,17 +172,7 @@ googleRouter.get(
 
       if (process.env.NODE_ENV !== "development") {
         for (const source of sources) {
-          await fetch(`https://pubsubhubbub.appspot.com/subscribe`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/x-www-form-urlencoded",
-            },
-            body: querystring.stringify({
-              "hub.mode": "subscribe",
-              "hub.topic": `https://www.youtube.com/xml/feeds/videos.xml?channel_id=${source.remoteId}`,
-              "hub.callback": `${process.env.API_URL}/youtube/pubsubhubbub`,
-            }),
-          });
+          await subscribeToVideos(source.remoteId);
         }
       }
     } catch (error) {
